@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Materiais da turma</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* ===== CONFIGURAÇÃO: troque aqui ===== */
+  :root {
+    --fundo: #eef1f4; --papel: #ffffff; --tinta: #1d2733; --suave: #5b6875;
+    --pasta: #e9c46a; --pasta-escura: #c99a2e; --azul: #1f4e79; --erro: #b3261e; --ok: #2e7d32;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --fundo: #161b21; --papel: #1f262e; --tinta: #e6ebf0; --suave: #9aa7b3;
+      --pasta: #b8913a; --pasta-escura: #8f6e24; --azul: #8cb8e3; --erro: #ef8a82; --ok: #8fd694; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--tinta);
+    font: 17px/1.55 "Atkinson Hyperlegible", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  h1 { font: 700 clamp(2rem, 6vw, 3.2rem)/1.05 "Bricolage Grotesque", sans-serif; margin: 0 0 .4rem; }
+  h2 { font: 700 1.3rem "Bricolage Grotesque", sans-serif; margin: 0 0 1rem; }
+  .sub { color: var(--suave); margin: 0 0 2rem; }
+  input, select, button { font: inherit; color: inherit; }
+  input[type=search], input[type=password], select, input[type=file] {
+    width: 100%; padding: .6rem .75rem; border: 1px solid var(--suave); border-radius: 6px; background: var(--papel); }
+  button { background: var(--azul); color: var(--papel); border: 0; border-radius: 6px; padding: .7rem 1.3rem; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  :focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; }
+
+  /* Abas em formato de pasta */
+  .abas { display: flex; gap: .25rem; overflow-x: auto; margin-top: 1.25rem; }
+  .aba { background: var(--pasta); color: #1d2733; border-radius: 10px 10px 0 0; padding: .55rem 1.1rem;
+    font-weight: 700; white-space: nowrap; opacity: .7; }
+  .aba[aria-selected=true] { opacity: 1; }
+  .pasta { background: var(--papel); border-top: 6px solid var(--pasta); border-radius: 0 8px 8px 8px; padding: .5rem 1.25rem; min-height: 8rem; }
+  .arquivo { display: flex; justify-content: space-between; gap: 1rem; padding: .85rem 0; border-bottom: 1px solid var(--fundo); }
+  .arquivo:last-child { border-bottom: 0; }
+  .arquivo a { color: var(--azul); font-weight: 700; word-break: break-word; }
+  .data { color: var(--suave); white-space: nowrap; font-size: .9rem; }
+  .vazio { color: var(--suave); padding: 1.5rem 0; }
+
+  details { margin-top: 3rem; background: var(--papel); border-radius: 8px; padding: 1rem 1.25rem; }
+  summary { font: 700 1.1rem "Bricolage Grotesque", sans-serif; cursor: pointer; }
+  form { display: grid; gap: .9rem; margin-top: 1rem; }
+  label { display: grid; gap: .3rem; font-weight: 700; }
+  #status { min-height: 1.5em; margin: 0; }
+  #status.erro { color: var(--erro); } #status.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Materiais da turma</h1>
+  <p class="sub">Arquivos enviados pelos professores, separados por matéria.</p>
+
+  <input type="search" id="busca" placeholder="Buscar arquivo pelo nome" aria-label="Buscar arquivo">
+  <div class="abas" role="tablist" id="abas"></div>
+  <div class="pasta" id="lista"><p class="vazio">Carregando arquivos…</p></div>
+
+  <details>
+    <summary>Enviar um arquivo (professores)</summary>
+    <form id="form">
+      <label>Matéria <select id="materia"></select></label>
+      <label>Arquivo (PDF, Word, PowerPoint ou Excel, até 20 MB)
+        <input type="file" id="arquivo" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx" required></label>
+      <label>Senha <input type="password" id="senha" required></label>
+      <button type="submit" id="enviar">Enviar arquivo</button>
+      <p id="status" role="status"></p>
+    </form>
+  </details>
+</main>
+
+<script>
+// ===== CONFIGURAÇÃO: troque aqui =====
+const OWNER = 'SEU_USUARIO';
+const REPO = 'SEU_REPOSITORIO';
+const BRANCH = 'main';
+const SCRIPT_URL = 'COLE_AQUI_O_LINK_DO_APPS_SCRIPT';
+const MATERIAS = ['Geral', 'Matemática', 'Programação', 'Português'];
+const LIMITE_MB = 20;
+
+let arquivos = [], abaAtual = 'Todas';
+const $ = id => document.getElementById(id);
+const limpar = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\- ]/g, '').trim().replace(/\s+/g, '_');
+
+$('materia').innerHTML = MATERIAS.map(m => `<option>${m}</option>`).join('');
+
+async function carregar() {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${BRANCH}?recursive=1`);
+    const dados = await r.json();
+    arquivos = (dados.tree || [])
+      .filter(i => i.type === 'blob' && i.path.startsWith('arquivos/'))
+      .map(i => {
+        const [, materia, nomeArq] = i.path.split('/');
+        const m = nomeArq.match(/^(\d{4})-(\d{2})-(\d{2})_\d{4}_(.+)$/);
+        return { caminho: i.path, materia: materia.replace(/_/g, ' '),
+          nome: (m ? m[4] : nomeArq).replace(/_/g, ' '), data: m ? `${m[3]}/${m[2]}/${m[1]}` : '' };
+      })
+      .sort((a, b) => b.caminho.split('/')[2].localeCompare(a.caminho.split('/')[2]));
+    desenhar();
+  } catch {
+    $('lista').innerHTML = '<p class="vazio">Não foi possível carregar a lista. Confira OWNER e REPO no código.</p>';
+  }
+}
+
+function desenhar() {
+  const materias = ['Todas', ...new Set(arquivos.map(a => a.materia))];
+  $('abas').innerHTML = materias.map(m =>
+    `<button class="aba" role="tab" aria-selected="${m === abaAtual}" data-m="${m}">${m}</button>`).join('');
+  const termo = $('busca').value.toLowerCase();
+  const visiveis = arquivos.filter(a => (abaAtual === 'Todas' || a.materia === abaAtual) && a.nome.toLowerCase().includes(termo));
+  $('lista').innerHTML = visiveis.length
+    ? visiveis.map(a => `<div class="arquivo"><a href="${encodeURI(a.caminho)}" target="_blank" rel="noopener">${a.nome}</a>
+        <span class="data">${abaAtual === 'Todas' ? a.materia + ', ' : ''}${a.data}</span></div>`).join('')
+    : '<p class="vazio">Nenhum arquivo aqui ainda.</p>';
+}
+
+$('abas').addEventListener('click', e => { if (e.target.dataset.m) { abaAtual = e.target.dataset.m; desenhar(); } });
+$('busca').addEventListener('input', desenhar);
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const arq = $('arquivo').files[0], status = $('status');
+  if (arq.size > LIMITE_MB * 1024 * 1024) { status.className = 'erro'; status.textContent = `O arquivo passa de ${LIMITE_MB} MB.`; return; }
+  $('enviar').disabled = true; status.className = ''; status.textContent = 'Enviando…';
+  const conteudo = await new Promise(res => { const l = new FileReader(); l.onload = () => res(l.result.split(',')[1]); l.readAsDataURL(arq); });
+  try {
+    const r = await fetch(SCRIPT_URL, { method: 'POST',
+      body: JSON.stringify({ senha: $('senha').value, materia: $('materia').value, nome: arq.name, conteudo }) });
+    const resp = await r.json();
+    if (!resp.ok) throw new Error(resp.erro);
+    status.className = 'ok'; status.textContent = 'Arquivo enviado. Ele aparece na lista em 1 ou 2 minutos.';
+    $('arquivo').value = ''; setTimeout(carregar, 60000);
+  } catch (err) {
+    status.className = 'erro'; status.textContent = err.message || 'Falha no envio. Tente de novo.';
+  }
+  $('enviar').disabled = false;
+});
+
+carregar();
+</script>
+</body>
+</html>
