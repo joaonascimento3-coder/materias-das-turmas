@@ -41,6 +41,8 @@
   .arquivo:last-child { border-bottom: 0; }
   .arquivo a { color: var(--azul); font-weight: 700; word-break: break-word; }
   .data { color: var(--suave); white-space: nowrap; font-size: .9rem; }
+  .lado { display: flex; align-items: center; gap: .75rem; }
+  .excluir { background: none; color: var(--erro); border: 1px solid var(--erro); padding: .25rem .7rem; font-size: .85rem; }
   .vazio { color: var(--suave); padding: 1.5rem 0; }
 
   details { margin-top: 3rem; background: var(--papel); border-radius: 8px; padding: 1rem 1.25rem; }
@@ -115,12 +117,34 @@ function desenhar() {
   const visiveis = arquivos.filter(a => (abaAtual === 'Todas' || a.materia === abaAtual) && a.nome.toLowerCase().includes(termo));
   $('lista').innerHTML = visiveis.length
     ? visiveis.map(a => `<div class="arquivo"><a href="${encodeURI(a.caminho)}" target="_blank" rel="noopener">${a.nome}</a>
-        <span class="data">${abaAtual === 'Todas' ? a.materia + ', ' : ''}${a.data}</span></div>`).join('')
+        <span class="lado"><span class="data">${abaAtual === 'Todas' ? a.materia + ', ' : ''}${a.data}</span>
+        <button class="excluir" data-c="${a.caminho}" aria-label="Excluir ${a.nome}">Excluir</button></span></div>`).join('')
     : '<p class="vazio">Nenhum arquivo aqui ainda.</p>';
 }
 
 $('abas').addEventListener('click', e => { if (e.target.dataset.m) { abaAtual = e.target.dataset.m; desenhar(); } });
 $('busca').addEventListener('input', desenhar);
+
+// Botão de excluir: pede confirmação e a senha de exclusão
+$('lista').addEventListener('click', async e => {
+  const caminho = e.target.dataset.c;
+  if (!caminho) return;
+  const nome = arquivos.find(a => a.caminho === caminho)?.nome || 'este arquivo';
+  if (!confirm(`Excluir "${nome}"? Essa ação não pode ser desfeita.`)) return;
+  const senha = prompt('Digite a senha de exclusão:');
+  if (!senha) return;
+  e.target.disabled = true; e.target.textContent = 'Excluindo…';
+  try {
+    const r = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ acao: 'excluir', senha, caminho }) });
+    const resp = await r.json();
+    if (!resp.ok) throw new Error(resp.erro);
+    arquivos = arquivos.filter(a => a.caminho !== caminho);
+    desenhar();
+  } catch (err) {
+    alert(err.message || 'Não foi possível excluir. Tente de novo.');
+    e.target.disabled = false; e.target.textContent = 'Excluir';
+  }
+});
 
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
